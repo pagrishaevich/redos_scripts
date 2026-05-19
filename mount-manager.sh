@@ -471,10 +471,6 @@ add_to_fstab_entry() {
         fstab_opts="$(build_credentials_mount_options "$cred_file" "$user_uid" "$user_gid")"
     fi
 
-    if [[ "$is_domain" == "1" ]]; then
-        fstab_opts="${fstab_opts},nofail"
-    fi
-
     fstab_opts="$(build_fstab_mount_options "$fstab_opts")"
 
     local fstab_entry="//${server}/${share} ${mount_point} cifs ${fstab_opts} 0 0"

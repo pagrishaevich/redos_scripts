@@ -235,6 +235,29 @@ test_fstab_entry_uses_network_automount_options() {
   rm -f "$tmp_fstab"
 }
 
+test_fstab_entry_does_not_duplicate_nofail() {
+  local tmp_fstab
+  tmp_fstab="$(mktemp)"
+
+  MOUNT_MANAGER_TESTING=1 source "$SCRIPT"
+  FSTAB="$tmp_fstab"
+  MOUNT_BASE="/mnt"
+  backup_fstab() { :; }
+  reload_systemd_daemon() { :; }
+
+  add_to_fstab_entry "srv" "share" "share" "/root/.smbuser_test" "1" "credentials" "1000" "1001" >/dev/null
+
+  local content
+  content="$(cat "$tmp_fstab")"
+  local options
+  options="$(awk '{print $4}' "$tmp_fstab")"
+
+  assert_contains "$content" "noperm"
+  [[ "$(grep -o 'nofail' <<< "$options" | wc -l)" -eq 1 ]] || fail "nofail не должен дублироваться"
+
+  rm -f "$tmp_fstab"
+}
+
 test_fstab_cifs_detection_allows_leading_spaces() {
   MOUNT_MANAGER_TESTING=1 source "$SCRIPT"
 
@@ -262,6 +285,7 @@ test_fstab_entry_is_updated_when_share_already_exists
 test_busy_mount_point_is_unmounted_before_mounting
 test_fstab_update_reloads_systemd_daemon
 test_fstab_entry_uses_network_automount_options
+test_fstab_entry_does_not_duplicate_nofail
 test_fstab_cifs_detection_allows_leading_spaces
 test_fstab_cifs_detection_ignores_comments
 
