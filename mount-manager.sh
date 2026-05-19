@@ -239,7 +239,7 @@ build_common_mount_options() {
     local user_uid="$1"
     local user_gid="$2"
 
-    echo "uid=${user_uid},gid=${user_gid},forceuid,forcegid,nobrl,iocharset=utf8,file_mode=0770,dir_mode=0770"
+    echo "uid=${user_uid},gid=${user_gid},forceuid,forcegid,noperm,nobrl,iocharset=utf8,file_mode=0770,dir_mode=0770"
 }
 
 build_credentials_mount_options() {

@@ -48,6 +48,7 @@ test_credentials_mount_options_use_login_user_owner() {
   assert_contains "$output" "gid=1001"
   assert_contains "$output" "forceuid"
   assert_contains "$output" "forcegid"
+  assert_contains "$output" "noperm"
   assert_contains "$output" "file_mode=0770"
   assert_contains "$output" "dir_mode=0770"
 }
