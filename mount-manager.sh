@@ -449,18 +449,14 @@ save_to_config() {
     local server="$2"
     local share="$3"
     local username="$4"
-    local password="$5"
-    local domain="$6"
-    local is_domain="$7"
+    local domain="${5:-}"
 
     cat >> "$CONFIG_FILE" <<EOF
 [${name}]
 server=${server}
 share=${share}
 username=${username}
-password=${password}
 domain=${domain}
-is_domain=${is_domain}
 
 EOF
 
@@ -494,7 +490,7 @@ load_from_config() {
     preset_name=$(grep '^\[' "$CONFIG_FILE" | sed -n "${preset_num}p" | sed 's/\[//;s/\]//')
 
     local in_section=0
-    local server="" share="" username="" password="" domain="" is_domain="0"
+    local server="" share="" username="" domain=""
 
     while IFS= read -r line; do
         if [[ "$line" == "[${preset_name}]" ]]; then
@@ -516,26 +512,34 @@ load_from_config() {
                 server) server="$value" ;;
                 share) share="$value" ;;
                 username) username="$value" ;;
-                password) password="$value" ;;
                 domain) domain="$value" ;;
-                is_domain) is_domain="$value" ;;
             esac
         fi
     done < "$CONFIG_FILE"
 
-    if [[ -z "$server" ]]; then
-        echo -e "${RED}Не удалось загрузить пресет${NC}"
-        return 0
+    if [[ -z "$server" || -z "$share" || -z "$username" ]]; then
+        echo -e "${RED}Пресет имеет неверный формат: обязательны server, share и username${NC}"
+        return 1
     fi
 
     echo -e "${GREEN}Загружен пресет: ${preset_name}${NC}"
+    echo "  Сервер: //${server}/${share}"
+    echo "  Пользователь: ${username}"
+    echo "  Домен: ${domain:-не указан}"
 
-    local cred_file
-    cred_file=$(create_credentials_file "$username" "$password" "$domain")
+    local password
+    read -rsp "Пароль для ${username}: " password
+    echo ""
+    if [[ -z "$password" ]]; then
+        echo -e "${RED}Пароль не может быть пустым${NC}"
+        return 1
+    fi
 
     read -rp "Смонтировать? (y/n): " confirm
     if [[ "$confirm" == "y" || "$confirm" == "Y" ]]; then
-        mount_share "$server" "$share" "$preset_name" "$cred_file" "$is_domain" "1"
+        local cred_file
+        cred_file=$(create_credentials_file "$username" "$password" "$domain")
+        mount_share "$server" "$share" "$preset_name" "$cred_file" "1"
     fi
 }
 
@@ -576,7 +580,7 @@ interactive_add() {
         add_to_fstab="1"
     fi
 
-    read -rp "Сохранить в конфиг-файл? (y/n): " save_config_answer
+    read -rp "Сохранить пресет без пароля? (y/n): " save_config_answer
 
     local cred_file
     cred_file=$(create_credentials_file "$username" "$password" "$domain")
@@ -584,7 +588,7 @@ interactive_add() {
     mount_share "$server" "$share" "$mount_name" "$cred_file" "$add_to_fstab" "$user_uid" "$user_gid"
 
     if [[ "$save_config_answer" == "y" || "$save_config_answer" == "Y" ]]; then
-        save_to_config "$mount_name" "$server" "$share" "$username" "$password" "$domain" "0"
+        save_to_config "$mount_name" "$server" "$share" "$username" "$domain"
     fi
 }
 

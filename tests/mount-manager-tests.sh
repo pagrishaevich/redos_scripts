@@ -115,8 +115,9 @@ test_credentials_file_supports_optional_domain() {
 }
 
 test_interactive_add_uses_credentials_with_optional_domain() {
-  local calls_file
+  local calls_file config_calls_file
   calls_file="$(mktemp)"
+  config_calls_file="$(mktemp)"
 
   MOUNT_MANAGER_TESTING=1 source "$SCRIPT"
   resolve_mount_owner() { echo "ivan:1000:1001"; }
@@ -134,7 +135,7 @@ test_interactive_add_uses_credentials_with_optional_domain() {
       password) printf -v "$variable_name" '%s' 'secret' ;;
       domain) printf -v "$variable_name" '%s' '' ;;
       add_fstab_answer) printf -v "$variable_name" '%s' 'n' ;;
-      save_config_answer) printf -v "$variable_name" '%s' 'n' ;;
+      save_config_answer) printf -v "$variable_name" '%s' 'y' ;;
       *) fail "неожиданный запрос: $variable_name" ;;
     esac
   }
@@ -147,11 +148,108 @@ test_interactive_add_uses_credentials_with_optional_domain() {
   mount_share() {
     printf '%s\n' "$1|$2|$3|$4|$5|$6|$7" > "$calls_file"
   }
+  save_to_config() {
+    printf '%s\n' "$1|$2|$3|$4|$5|$#" > "$config_calls_file"
+  }
 
   interactive_add >/dev/null
 
   assert_equals "srv|docs|docs|/tmp/test-credentials|0|1000|1001" "$(cat "$calls_file")"
-  rm -f "$calls_file"
+  assert_equals "docs|srv|docs|local-user||5" "$(cat "$config_calls_file")"
+  rm -f "$calls_file" "$config_calls_file"
+}
+
+test_config_omits_password_and_domain_mode() {
+  local config_file
+  config_file="$(mktemp)"
+
+  MOUNT_MANAGER_TESTING=1 source "$SCRIPT"
+  CONFIG_FILE="$config_file"
+  set +u
+  save_to_config "docs" "srv" "share" "ivan" "EXAMPLE" >/dev/null
+  set -u
+
+  local content
+  content="$(cat "$config_file")"
+  assert_contains "$content" "username=ivan"
+  assert_contains "$content" "domain=EXAMPLE"
+  assert_not_contains "$content" "password="
+  assert_not_contains "$content" "is_domain="
+
+  rm -f "$config_file"
+}
+
+test_load_config_prompts_for_password_before_mounting() {
+  local config_file calls_file
+  config_file="$(mktemp)"
+  calls_file="$(mktemp)"
+  printf '%s\n' \
+    '[docs]' \
+    'server=srv' \
+    'share=share' \
+    'username=ivan' \
+    'domain=EXAMPLE' > "$config_file"
+
+  MOUNT_MANAGER_TESTING=1 source "$SCRIPT"
+  CONFIG_FILE="$config_file"
+
+  read() {
+    if [[ "${1:-}" == "-r" ]]; then
+      builtin read "$@"
+      return
+    fi
+    local variable_name="${@: -1}"
+    case "$variable_name" in
+      preset_num) printf -v "$variable_name" '%s' '1' ;;
+      password) printf -v "$variable_name" '%s' 'secret' ;;
+      confirm) printf -v "$variable_name" '%s' 'y' ;;
+      *) fail "неожиданный запрос: $variable_name" ;;
+    esac
+  }
+  create_credentials_file() {
+    assert_equals "ivan" "$1"
+    assert_equals "secret" "$2"
+    assert_equals "EXAMPLE" "$3"
+    echo "/tmp/test-credentials"
+  }
+  mount_share() {
+    printf '%s\n' "$1|$2|$3|$4|$5" > "$calls_file"
+  }
+
+  load_from_config >/dev/null
+
+  assert_equals "srv|share|docs|/tmp/test-credentials|1" "$(cat "$calls_file")"
+  rm -f "$config_file" "$calls_file"
+}
+
+test_load_config_rejects_missing_required_fields() {
+  local config_file output
+  config_file="$(mktemp)"
+  printf '%s\n' \
+    '[broken]' \
+    'server=srv' \
+    'share=share' \
+    'domain=EXAMPLE' > "$config_file"
+
+  MOUNT_MANAGER_TESTING=1 source "$SCRIPT"
+  CONFIG_FILE="$config_file"
+  read() {
+    if [[ "${1:-}" == "-r" ]]; then
+      builtin read "$@"
+      return
+    fi
+    local variable_name="${@: -1}"
+    case "$variable_name" in
+      preset_num) printf -v "$variable_name" '%s' '1' ;;
+      *) fail "пароль и подтверждение не должны запрашиваться для неверного пресета" ;;
+    esac
+  }
+
+  if output="$(load_from_config 2>&1)"; then
+    fail "пресет без username должен отклоняться"
+  fi
+  assert_contains "$output" "обязательны server, share и username"
+  rm -f "$config_file"
 }
 
 test_mount_owner_prompts_when_running_as_root() {
@@ -316,6 +414,9 @@ test_credentials_file_requires_username
 test_credentials_file_requires_password
 test_credentials_file_supports_optional_domain
 test_interactive_add_uses_credentials_with_optional_domain
+test_config_omits_password_and_domain_mode
+test_load_config_prompts_for_password_before_mounting
+test_load_config_rejects_missing_required_fields
 test_mount_owner_prompts_when_running_as_root
 test_fstab_entry_is_updated_when_share_already_exists
 test_busy_mount_point_is_unmounted_before_mounting
