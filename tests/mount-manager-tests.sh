@@ -150,6 +150,8 @@ test_fstab_entry_is_updated_when_share_already_exists() {
   FSTAB="$tmp_fstab"
   MOUNT_BASE="/mnt"
   backup_fstab() { :; }
+  systemctl() { fail "unit-тест не должен вызывать настоящий systemctl"; }
+  reload_systemd_daemon() { :; }
 
   add_to_fstab_entry "srv" "share" "share" "/root/.smbuser_test" "0" "credentials" "1000" "1001" >/dev/null
 
